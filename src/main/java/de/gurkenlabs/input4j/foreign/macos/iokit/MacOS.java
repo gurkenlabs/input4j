@@ -6,7 +6,6 @@ import java.lang.foreign.MemorySegment;
 import java.lang.foreign.SymbolLookup;
 import java.lang.invoke.MethodHandle;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 
@@ -48,17 +47,6 @@ class MacOS {
   private static final MemorySegment kCFTypeDictionaryKeyCallBacks;
   private static final MemorySegment kCFTypeDictionaryValueCallBacks;
   private static final MemorySegment kCFTypeArrayCallBacks;
-
-  /**
-   * Long-lived arena for the CoreFoundation callback-struct lookups performed
-   * in the static initializer below. The three MemorySegments we resolve
-   * (kCFTypeDictionaryKeyCallBacks, kCFTypeDictionaryValueCallBacks,
-   * kCFTypeArrayCallBacks) point at read-only data in the framework binary
-   * that stays loaded for the JVM's lifetime, so we want the segments to be
-   * valid for the same duration. {@code Arena.global()} is multi-thread
-   * safe, has no owner, and is implicitly closed when the JVM exits.
-   */
-  private static final Arena CORE_FOUNDATION_LOOKUP_ARENA = Arena.global();
 
   /**
    * Singleton matching dictionary for the IOHIDManager, restricting the
@@ -126,18 +114,13 @@ class MacOS {
     // we can pass them to CFDictionaryCreateMutable / CFArrayCreateMutable.
     // These are exported CoreFoundation symbols; their addresses change
     // between macOS releases, so we resolve them dynamically instead of
-    // hard-coding pointers. The lookups are backed by
-    // {@link #CORE_FOUNDATION_LOOKUP_ARENA} ({@code Arena.global()}) so the
-    // resulting MemorySegments remain valid for the JVM lifetime; a confined
-    // arena would invalidate them as soon as this static block returns.
-  var cfLookup = SymbolLookup.libraryLookup(
-      Path.of("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation"),
-      CORE_FOUNDATION_LOOKUP_ARENA);
-  kCFTypeDictionaryKeyCallBacks = cfLookup.find("kCFTypeDictionaryKeyCallBacks").orElseThrow();
-  kCFTypeDictionaryValueCallBacks = cfLookup.find("kCFTypeDictionaryValueCallBacks").orElseThrow();
-  kCFTypeArrayCallBacks = cfLookup.find("kCFTypeArrayCallBacks").orElseThrow();
-
-  GAMEPAD_MATCHING_DICTIONARY = createGamepadMatchingDictionary();
+    // hard-coding pointers. The lookups use loaderLookup() against the
+    // CoreFoundation framework loaded above, keeping the resulting
+    // MemorySegments valid for the classloader's lifetime.
+    var cfLookup = SymbolLookup.loaderLookup();
+    kCFTypeDictionaryKeyCallBacks = cfLookup.find("kCFTypeDictionaryKeyCallBacks").orElseThrow();
+    kCFTypeDictionaryValueCallBacks = cfLookup.find("kCFTypeDictionaryValueCallBacks").orElseThrow();
+    kCFTypeArrayCallBacks = cfLookup.find("kCFTypeArrayCallBacks").orElseThrow();
 
     // CoreFoundation methods
     CFRelease = downcallHandle("CFRelease", FunctionDescriptor.ofVoid(ADDRESS));
@@ -158,6 +141,9 @@ class MacOS {
     CFRunLoopGetCurrent = downcallHandle("CFRunLoopGetCurrent", FunctionDescriptor.of(ADDRESS));
     CFRunLoopRun = downcallHandle("CFRunLoopRun", FunctionDescriptor.ofVoid());
     CFRunLoopStop = downcallHandle("CFRunLoopStop", FunctionDescriptor.ofVoid(ADDRESS));
+
+    // Build the reusable HID matching dictionary for joysticks/gamepads
+    GAMEPAD_MATCHING_DICTIONARY = createGamepadMatchingDictionary();
 
     // IOKit methods
     IOHIDManagerCreate = downcallHandle("IOHIDManagerCreate", FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_INT));
@@ -424,7 +410,7 @@ class MacOS {
       // Copy the set of devices from the HID manager
       var deviceSet = (MemorySegment) IOHIDManagerCopyDevices.invoke(hidManager);
       if (deviceSet.equals(MemorySegment.NULL)) {
-        throw new RuntimeException("Failed to copy devices from HID manager");
+        return Collections.emptyList();
       }
 
       var hidDevices = new ArrayList<IOHIDDevice>();
