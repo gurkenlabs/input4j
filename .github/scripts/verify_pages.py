@@ -7,6 +7,13 @@ SITE = Path("_site")
 BASE_URL = "https://gurkenlabs.github.io/input4j/"
 SITEMAP_NS = {"sitemap": "http://www.sitemaps.org/schemas/sitemap/0.9"}
 INTEGRATION = "docs/java-game-integration.html"
+GUIDES = {
+    INTEGRATION,
+    "docs/architecture-ffm-api.html",
+    "docs/controller-compatibility.html",
+    "docs/cross-platform-java-input.html",
+    "docs/litiengine-input4j-migration.html",
+}
 
 
 class Page(HTMLParser):
@@ -17,10 +24,19 @@ class Page(HTMLParser):
         self.redirects = []
         self.code_samples = []
         self.in_code = False
+        self.ids = set()
+        self.outline_links = []
+        self.in_outline = False
         self.feed(path.read_text(encoding="utf-8"))
 
     def handle_starttag(self, tag, attrs):
         attrs = dict(attrs)
+        if "id" in attrs:
+            self.ids.add(attrs["id"])
+        if tag == "nav":
+            self.in_outline = attrs.get("aria-labelledby") == "guide-toc-title"
+        if tag == "a" and self.in_outline:
+            self.outline_links.append(attrs.get("href", ""))
         if tag == "link" and attrs.get("rel") == "canonical":
             self.canonicals.append(attrs["href"])
         if tag == "meta" and attrs.get("property") == "og:url":
@@ -32,6 +48,8 @@ class Page(HTMLParser):
             self.code_samples.append("")
 
     def handle_endtag(self, tag):
+        if tag == "nav":
+            self.in_outline = False
         if tag == "code":
             self.in_code = False
 
@@ -49,8 +67,7 @@ def main():
     assert {
         BASE_URL,
         BASE_URL + "docs/",
-        BASE_URL + INTEGRATION,
-        BASE_URL + "docs/controller-compatibility.html",
+        *(BASE_URL + guide for guide in GUIDES),
     }.issubset(urls), "The sitemap is missing an important page"
 
     for url in urls:
@@ -63,6 +80,10 @@ def main():
         page = Page(output)
         assert page.canonicals == [url], f"Wrong canonical URL for {url}"
         assert page.social_urls == [url], f"Wrong Open Graph URL for {url}"
+        if path in GUIDES:
+            assert page.outline_links, f"Missing page outline for {url}"
+            for link in page.outline_links:
+                assert link.startswith("#") and link[1:] in page.ids, f"Broken outline link {link!r} in {url}"
 
     legacy = Page(SITE / "guides/java-game-integration.html")
     target = BASE_URL + INTEGRATION

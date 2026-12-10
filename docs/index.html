@@ -92,7 +92,7 @@ sitemap: true
         <details id="how-do-i-detect-when-a-controller-connects-or-disconnects">
           <summary>How do I detect when a controller connects or disconnects?</summary>
           <p>Register <code>onDeviceConnected</code> or <code>onDeviceDisconnected</code> on the plugin returned by
-            <code>InputDevices.init()</code>. Callbacks are dispatched during polling. The
+            <code>InputDevices.init()</code>. Callbacks are dispatched when <code>getAll()</code> refreshes the device list. The
             <a href="{{ '/docs/controller-compatibility.html' | relative_url }}">backend compatibility table</a>
             lists where device refresh is available.</p>
         </details>

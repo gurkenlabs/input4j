@@ -4,7 +4,7 @@ title: Java Gamepad and Joystick Library
 description: Add gamepad and joystick input to Java 22+ applications on Windows, Linux, and macOS without bundling native binaries.
 permalink: /
 sitemap: true
-code_examples: true
+code_examples: [java, gradle]
 ---
 
 <div class="hero">

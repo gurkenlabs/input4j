@@ -1,16 +1,31 @@
 ---
 layout: default
 ---
-<div class="guide-hero">
+<header class="guide-hero">
   <div class="container">
+    <a class="guide-back" href="{{ '/docs/' | relative_url }}">
+      <span aria-hidden="true">{% include icon.html name="arrow-left" %}</span>
+      Documentation
+    </a>
     <div class="guide-header">
-      <h1 class="guide-title">{{ page.title | escape }}</h1>
-      <p class="guide-subtitle">{{ page.description | escape }}</p>
+      <span class="guide-icon" aria-hidden="true">{% include icon.html name=page.icon %}</span>
+      <div>
+        <h1 class="guide-title">{{ page.title | escape }}</h1>
+        <p class="guide-subtitle">{{ page.description | escape }}</p>
+      </div>
     </div>
   </div>
-</div>
-<article class="guide-content">
-  <div class="container guide-prose">
+</header>
+<div class="container guide-content">
+  <nav class="guide-toc" aria-labelledby="guide-toc-title">
+    <h2 id="guide-toc-title">On this page</h2>
+    <ul>
+      {% for section in page.sections %}
+      <li><a href="#{{ section.id | escape }}">{{ section.title | escape }}</a></li>
+      {% endfor %}
+    </ul>
+  </nav>
+  <article class="guide-prose">
     {{ content }}
-  </div>
-</article>
+  </article>
+</div>

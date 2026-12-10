@@ -1,0 +1,7 @@
+<div class="code-block">
+  <div class="code-header">
+    <span class="code-lang">{{ include.title | escape }}</span>
+    <button class="code-copy" type="button" onclick="copyCode(this)" aria-label="Copy {{ include.title | escape }}">Copy</button>
+  </div>
+  <pre><code class="language-{{ include.language | default: 'java' | escape }}">{{ include.code | strip | escape }}</code></pre>
+</div>
