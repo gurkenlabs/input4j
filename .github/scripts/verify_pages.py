@@ -41,6 +41,8 @@ class Page(HTMLParser):
 
 
 def main():
+    assert (SITE / "assets/css/style.css").is_file(), "Missing compiled site stylesheet"
+
     sitemap = ElementTree.parse(SITE / "sitemap.xml")
     urls = [item.text for item in sitemap.findall(".//sitemap:loc", SITEMAP_NS)]
     assert len(urls) == len(set(urls)), "Duplicate sitemap URLs"

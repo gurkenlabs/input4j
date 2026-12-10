@@ -5,6 +5,7 @@ description: Set up input4j, read gamepad axes and buttons in your game loop, an
 permalink: /docs/java-game-integration.html
 breadcrumbs: true
 sitemap: true
+code_examples: true
 ---
 
 ## Install input4j and read a controller {#setup}
