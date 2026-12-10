@@ -1341,3 +1341,199 @@ pre code {
     padding: 0 var(--space-md);
   }
 }
+
+/* Docs landing page */
+.docs-intro {
+  padding: calc(64px + clamp(2.25rem, 5vw, 3.75rem)) 0 var(--space-xl);
+  background: radial-gradient(ellipse at 30% 0, rgba(0, 148, 133, 0.12), transparent 66%);
+  border-bottom: 1px solid var(--border);
+}
+
+.docs-intro h1 {
+  font-size: clamp(2.25rem, 4vw, 3.5rem);
+  font-weight: 800;
+  letter-spacing: -0.035em;
+}
+
+.docs-intro p {
+  margin-top: var(--space-sm);
+  max-width: 44rem;
+  color: var(--text-secondary);
+  font-size: clamp(1rem, 2vw, 1.15rem);
+}
+
+.docs-layout {
+  display: grid;
+  grid-template-areas:
+    "guides reference"
+    "faq reference";
+  grid-template-columns: minmax(0, 1fr) minmax(14rem, 17rem);
+  gap: var(--space-2xl) var(--space-xl);
+  padding-top: var(--space-xl);
+  padding-bottom: var(--space-3xl);
+}
+
+.docs-guides { grid-area: guides; }
+.docs-reference { grid-area: reference; }
+.docs-faq { grid-area: faq; }
+
+.docs-layout h2 {
+  margin-bottom: var(--space-md);
+  font-size: 1.25rem;
+  letter-spacing: -0.015em;
+}
+
+.docs-guide-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-sm);
+}
+
+.docs-guide {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 0.75rem;
+  padding: var(--space-md);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-secondary);
+}
+
+.docs-guide:is(:hover, :focus-visible) {
+  border-color: var(--border-hover);
+  background: var(--bg-tertiary);
+}
+
+.docs-guide:focus-visible, .docs-faq summary:focus-visible, .docs-reference a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.docs-guide-featured {
+  align-items: center;
+  margin-bottom: var(--space-sm);
+  padding: var(--space-lg);
+  border-color: var(--border-hover);
+  background: linear-gradient(110deg, rgba(0, 148, 133, 0.15), transparent 78%), var(--bg-secondary);
+}
+
+.docs-guide-icon {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--radius);
+  background: rgba(0, 204, 184, 0.08);
+  color: var(--accent);
+}
+
+.docs-guide-featured .docs-guide-icon {
+  width: 2.75rem;
+  height: 2.75rem;
+}
+
+.docs-guide-icon svg, .docs-guide-arrow svg {
+  fill: none;
+}
+
+.docs-guide h3 {
+  font-size: 1rem;
+}
+
+.docs-guide-featured h3 {
+  font-size: clamp(1.05rem, 2vw, 1.275rem);
+}
+
+.docs-guide p {
+  margin-top: var(--space-xs);
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+.docs-guide-arrow {
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.docs-guide-featured .docs-guide-arrow,
+.docs-guide:is(:hover, :focus-visible) .docs-guide-arrow {
+  color: var(--accent);
+}
+
+.docs-reference-links, .docs-faq-list {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-secondary);
+}
+
+.docs-reference-links {
+  list-style: none;
+}
+
+.docs-reference-links li + li, .docs-faq-list details + details {
+  border-top: 1px solid var(--border);
+}
+
+.docs-reference-links a {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--space-sm);
+  padding: 0.75rem var(--space-md);
+  border-radius: var(--radius-sm);
+  font-size: 0.9rem;
+}
+
+.docs-reference-links a span {
+  color: var(--text-secondary);
+  font-size: 0.8rem;
+}
+
+.docs-faq summary {
+  padding: 0.8rem var(--space-md);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 0.95rem;
+  overflow-wrap: anywhere;
+}
+
+.docs-faq summary::marker {
+  color: var(--accent);
+}
+
+.docs-faq details {
+  scroll-margin-top: 5rem;
+}
+
+.docs-faq details[open] summary {
+  color: var(--accent);
+}
+
+.docs-faq details p {
+  max-width: 69ch;
+  padding: 0 var(--space-md) var(--space-md);
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 850px) {
+  .docs-layout {
+    grid-template-areas: "guides" "reference" "faq";
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-xl);
+  }
+}
+
+@media (max-width: 540px) {
+  .docs-guide-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .docs-guide-featured {
+    padding: var(--space-md);
+  }
+}

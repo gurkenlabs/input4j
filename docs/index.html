@@ -1,0 +1,107 @@
+---
+layout: default
+title: input4j Documentation
+description: Install input4j, add gamepad support to a Java game, and check controller compatibility across Windows, Linux, and macOS.
+permalink: /docs/
+sitemap: true
+---
+<div class="docs-landing">
+  <header class="docs-intro">
+    <div class="container">
+      <h1>Documentation</h1>
+      <p>Add gamepad and joystick input to Java games on Windows, Linux, and macOS.</p>
+    </div>
+  </header>
+
+  <div class="container docs-layout">
+    <section class="docs-guides" aria-labelledby="guides">
+      <h2 id="guides">Guides</h2>
+
+      <a class="docs-guide docs-guide-featured" href="{{ '/docs/java-game-integration.html' | relative_url }}">
+        <span class="docs-guide-icon" aria-hidden="true">{% include icon.html name="gamepad-2" %}</span>
+        <div>
+          <h3>Add gamepad support to a Java game</h3>
+          <p>Install input4j, read a controller, and wire it into your game loop.</p>
+        </div>
+        <span class="docs-guide-arrow" aria-hidden="true">{% include icon.html name="arrow-right" %}</span>
+      </a>
+
+      <div class="docs-guide-grid">
+        <a class="docs-guide" href="{{ '/docs/controller-compatibility.html' | relative_url }}">
+          <span class="docs-guide-icon" aria-hidden="true">{% include icon.html name="sliders" %}</span>
+          <div>
+            <h3>Controller compatibility</h3>
+            <p>Gamepads, steering wheels, hot-plug, and rumble by platform.</p>
+          </div>
+          <span class="docs-guide-arrow" aria-hidden="true">{% include icon.html name="arrow-right" %}</span>
+        </a>
+        <a class="docs-guide" href="{{ '/docs/cross-platform-java-input.html' | relative_url }}">
+          <span class="docs-guide-icon" aria-hidden="true">{% include icon.html name="globe" %}</span>
+          <div>
+            <h3>Java input without JNI</h3>
+            <p>How FFM changes your runtime and packaging requirements.</p>
+          </div>
+          <span class="docs-guide-arrow" aria-hidden="true">{% include icon.html name="arrow-right" %}</span>
+        </a>
+        <a class="docs-guide" href="{{ '/docs/architecture-ffm-api.html' | relative_url }}">
+          <span class="docs-guide-icon" aria-hidden="true">{% include icon.html name="layers" %}</span>
+          <div>
+            <h3>FFM architecture</h3>
+            <p>Native calls, memory layouts, and platform backends.</p>
+          </div>
+          <span class="docs-guide-arrow" aria-hidden="true">{% include icon.html name="arrow-right" %}</span>
+        </a>
+        <a class="docs-guide" href="{{ '/docs/litiengine-input4j-migration.html' | relative_url }}">
+          <span class="docs-guide-icon" aria-hidden="true">{% include icon.html name="git-fork" %}</span>
+          <div>
+            <h3>Migrate from JInput</h3>
+            <p>How LITIENGINE changed its dependencies, packaging, and polling.</p>
+          </div>
+          <span class="docs-guide-arrow" aria-hidden="true">{% include icon.html name="arrow-right" %}</span>
+        </a>
+      </div>
+    </section>
+
+    <aside class="docs-reference" aria-labelledby="reference">
+      <h2 id="reference">Reference</h2>
+      <ul class="docs-reference-links">
+        <li><a href="https://javadoc.io/doc/de.gurkenlabs/input4j/{{ site.input4j_version }}">Javadoc <span>{{ site.input4j_version }}</span></a></li>
+        <li><a href="https://central.sonatype.com/artifact/de.gurkenlabs/input4j">Maven Central</a></li>
+        <li><a href="https://github.com/gurkenlabs/input4j/releases">GitHub releases</a></li>
+      </ul>
+    </aside>
+
+    <section class="docs-faq" aria-labelledby="frequently-asked-questions">
+      <h2 id="frequently-asked-questions">Frequently asked questions</h2>
+      <div class="docs-faq-list">
+        <details id="what-java-version-does-input4j-require">
+          <summary>What Java version does input4j require?</summary>
+          <p>Java 22 or later. When input4j is on the classpath, pass
+            <code>--enable-native-access=ALL-UNNAMED</code> to the JVM so it can call native input APIs through FFM.</p>
+        </details>
+
+        <details id="why-does-linux-report-permission-denied-for-devinputevent">
+          <summary>Why does Linux report permission denied for <code>/dev/input/event*</code>?</summary>
+          <p>The process needs permission to read the controller’s event node. Check the device’s permissions and your
+            distribution’s device-access rules. If your system uses the <code>input</code> group, check what other
+            input devices the group can read before granting access.</p>
+        </details>
+
+        <details id="how-do-i-detect-when-a-controller-connects-or-disconnects">
+          <summary>How do I detect when a controller connects or disconnects?</summary>
+          <p>Register <code>onDeviceConnected</code> or <code>onDeviceDisconnected</code> on the plugin returned by
+            <code>InputDevices.init()</code>. Callbacks are dispatched during polling. The
+            <a href="{{ '/docs/controller-compatibility.html' | relative_url }}">backend compatibility table</a>
+            lists where device refresh is available.</p>
+        </details>
+
+        <details id="can-i-use-input4j-with-my-game-engine">
+          <summary>Can I use input4j with my game engine?</summary>
+          <p>Yes. Poll input4j from your engine’s update loop. LITIENGINE already uses it for gamepad handling.
+            If you use another framework, check which platforms your game targets and keep using the framework’s
+            keyboard and mouse APIs.</p>
+        </details>
+      </div>
+    </section>
+  </div>
+</div>
