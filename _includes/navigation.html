@@ -1,7 +1,7 @@
-<nav class="navbar">
+<nav class="navbar" aria-label="Main">
   <div class="container">
     <a href="{{ '/' | relative_url }}" class="nav-brand">
-      <img src="{{ '/assets/input4j_logo_x256.png' | relative_url }}" alt="input4j" class="nav-logo">
+      <img src="{{ '/assets/input4j_logo_x256.webp' | relative_url }}" alt="" class="nav-logo" width="32" height="32">
       <span class="logo-text">input<span class="logo-accent">4j</span></span>
     </a>
     
@@ -15,10 +15,10 @@
     
     <div class="nav-actions">
       <a href="https://github.com/gurkenlabs/input4j" class="btn btn-github" target="_blank" rel="noopener">
-        <svg height="16" viewBox="0 0 16 16" width="16" fill="currentColor">
+        <svg height="16" viewBox="0 0 16 16" width="16" fill="currentColor" aria-hidden="true">
           <path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.75.75 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25z"></path>
         </svg>
-        <span id="star-count">Star</span>
+        <span>Star</span>
       </a>
       <a href="https://opencollective.com/litiengine/projects/input4j" class="btn btn-sponsor" target="_blank" rel="noopener">
         <svg class="sponsor-heart" viewBox="0 0 24 24" width="13" height="13" fill="currentColor" aria-hidden="true">
@@ -29,17 +29,3 @@
     </div>
   </div>
 </nav>
-
-<script>
-document.addEventListener('DOMContentLoaded', function() {
-  fetch('https://api.github.com/repos/gurkenlabs/input4j')
-    .then(res => res.json())
-    .then(data => {
-      const starCount = document.getElementById('star-count');
-      if (starCount && data.stargazers_count !== undefined) {
-        starCount.textContent = data.stargazers_count;
-      }
-    })
-    .catch(() => {});
-});
-</script>

@@ -1,3 +1,5 @@
+---
+---
 /* ==========================================================================
    input4j - LITIENGINE Documentation Design System
    Matches https://docs.litiengine.com/ visual style & design tokens
@@ -15,7 +17,7 @@
   /* Text Colors */
   --text-primary: #f0f2f5;        /* Primary body & heading text */
   --text-secondary: #b5bac4;      /* Subtitles, secondary labels */
-  --text-muted: #7f8592;          /* Meta, placeholders, captions */
+  --text-muted: #929baa;          /* Meta, placeholders, captions */
 
   /* Brand Colors - LITIENGINE Teal & Cyan */
   --primary: #009485;             /* LITIENGINE Primary Teal */
@@ -33,7 +35,7 @@
   
   /* Sponsor Pink (LITIENGINE Open Collective Style) */
   --sponsor: #ea4c89;
-  --sponsor-hover: #d83b77;
+  --sponsor-hover: #f066a2;
 
   /* Borders */
   --border: rgba(255, 255, 255, 0.08);
@@ -56,8 +58,8 @@
   --space-3xl: 4rem;
 
   /* Typography */
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
-  --font-mono: 'JetBrains Mono', 'Fira Code', 'Menlo', 'Monaco', monospace;
+  --font-sans: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Code', Consolas, Menlo, monospace;
 
   /* Border Radii */
   --radius-sm: 4px;
@@ -89,8 +91,14 @@
 }
 
 html {
-  scroll-behavior: smooth;
+  scroll-padding-top: 5rem;
   color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
 }
 
 body {
@@ -111,6 +119,16 @@ a {
 
 a:hover {
   color: var(--accent-hover);
+}
+
+main :is(p, li, td) a:not(.btn) {
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+}
+
+a:focus-visible, button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
 }
 
 h1, h2, h3, h4, h5, h6 {
@@ -338,7 +356,7 @@ img {
   align-items: center;
   gap: 0.35rem;
   background-color: var(--sponsor);
-  color: #ffffff !important;
+  color: var(--bg-primary);
   padding: 6px 14px;
   border-radius: var(--radius-pill);
   font-weight: 700;
@@ -351,7 +369,7 @@ img {
   background-color: var(--sponsor-hover);
   transform: translateY(-1px);
   box-shadow: 0 3px 8px rgba(234, 76, 137, 0.45);
-  color: #ffffff;
+  color: var(--bg-primary);
 }
 
 .sponsor-heart {
@@ -380,13 +398,13 @@ img {
 
 .btn-primary {
   background: var(--primary);
-  color: #ffffff;
+  color: var(--bg-primary);
   box-shadow: 0 2px 8px rgba(0, 148, 133, 0.35);
 }
 
 .btn-primary:hover {
   background: var(--primary-hover);
-  color: #ffffff;
+  color: var(--bg-primary);
   transform: translateY(-1px);
   box-shadow: 0 4px 14px rgba(0, 189, 164, 0.45);
 }
@@ -527,6 +545,17 @@ img {
   gap: var(--space-lg);
 }
 
+@media (max-width: 380px) {
+  .cards {
+    grid-template-columns: 1fr;
+  }
+}
+
+.platform-actions {
+  margin-top: var(--space-lg);
+  text-align: center;
+}
+
 .card {
   background: var(--bg-secondary);
   border: 1px solid var(--border);
@@ -539,7 +568,7 @@ img {
 .card:hover {
   border-color: var(--border-hover);
   transform: translateY(-2px);
-  box-shadow: var(--shadow-card-hover);
+  box-shadow: var(--shadow-lg);
 }
 
 .card-icon {
@@ -641,7 +670,7 @@ pre code {
 .token.prolog,
 .token.doctype,
 .token.cdata {
-  color: #727b87;
+  color: #8b95a3;
   font-style: italic;
 }
 
@@ -730,45 +759,6 @@ pre code {
   font-weight: 700;
   margin-bottom: 0.4rem;
   color: #ffffff;
-}
-
-/* ==========================================================================
-   Stats Grid
-   ========================================================================== */
-
-.stats {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: var(--space-lg);
-}
-
-.stat-card {
-  text-align: center;
-  padding: var(--space-xl);
-  background: var(--bg-secondary);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  transition: transform 0.2s ease, border-color 0.2s ease;
-}
-
-.stat-card:hover {
-  border-color: var(--border-hover);
-  transform: translateY(-2px);
-}
-
-.stat-value {
-  font-size: 2.75rem;
-  font-weight: 800;
-  color: var(--accent);
-  margin-bottom: var(--space-xs);
-  line-height: 1;
-  letter-spacing: -0.02em;
-}
-
-.stat-label {
-  color: var(--text-secondary);
-  font-weight: 500;
-  font-size: 0.95rem;
 }
 
 /* ==========================================================================
@@ -1502,10 +1492,6 @@ pre code {
 
 .docs-faq summary::marker {
   color: var(--accent);
-}
-
-.docs-faq details {
-  scroll-margin-top: 5rem;
 }
 
 .docs-faq details[open] summary {
