@@ -6,7 +6,6 @@ import java.lang.foreign.MemorySegment;
 import java.lang.foreign.SymbolLookup;
 import java.lang.invoke.MethodHandle;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collection;
 
@@ -48,17 +47,6 @@ class MacOS {
   private static final MemorySegment kCFTypeDictionaryKeyCallBacks;
   private static final MemorySegment kCFTypeDictionaryValueCallBacks;
   private static final MemorySegment kCFTypeArrayCallBacks;
-
-  /**
-   * Long-lived arena for the CoreFoundation callback-struct lookups performed
-   * in the static initializer below. The three MemorySegments we resolve
-   * (kCFTypeDictionaryKeyCallBacks, kCFTypeDictionaryValueCallBacks,
-   * kCFTypeArrayCallBacks) point at read-only data in the framework binary
-   * that stays loaded for the JVM's lifetime, so we want the segments to be
-   * valid for the same duration. {@code Arena.global()} is multi-thread
-   * safe, has no owner, and is implicitly closed when the JVM exits.
-   */
-  private static final Arena CORE_FOUNDATION_LOOKUP_ARENA = Arena.global();
 
   /**
    * Singleton matching dictionary for the IOHIDManager, restricting the
@@ -126,16 +114,14 @@ class MacOS {
     // we can pass them to CFDictionaryCreateMutable / CFArrayCreateMutable.
     // These are exported CoreFoundation symbols; their addresses change
     // between macOS releases, so we resolve them dynamically instead of
-    // hard-coding pointers. The lookups are backed by
-    // {@link #CORE_FOUNDATION_LOOKUP_ARENA} ({@code Arena.global()}) so the
-    // resulting MemorySegments remain valid for the JVM lifetime; a confined
-    // arena would invalidate them as soon as this static block returns.
-  var cfLookup = SymbolLookup.libraryLookup(
-      Path.of("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation"),
-      CORE_FOUNDATION_LOOKUP_ARENA);
-  kCFTypeDictionaryKeyCallBacks = cfLookup.find("kCFTypeDictionaryKeyCallBacks").orElseThrow();
-  kCFTypeDictionaryValueCallBacks = cfLookup.find("kCFTypeDictionaryValueCallBacks").orElseThrow();
-  kCFTypeArrayCallBacks = cfLookup.find("kCFTypeArrayCallBacks").orElseThrow();
+    // hard-coding pointers. System.load makes the framework visible to the loader lookup,
+    // including on macOS versions where it exists only in the dyld shared cache.
+    var cfLookup = SymbolLookup.loaderLookup();
+    kCFTypeDictionaryKeyCallBacks = requireCoreFoundationSymbol(
+        cfLookup, "kCFTypeDictionaryKeyCallBacks");
+    kCFTypeDictionaryValueCallBacks = requireCoreFoundationSymbol(
+        cfLookup, "kCFTypeDictionaryValueCallBacks");
+    kCFTypeArrayCallBacks = requireCoreFoundationSymbol(cfLookup, "kCFTypeArrayCallBacks");
 
   GAMEPAD_MATCHING_DICTIONARY = createGamepadMatchingDictionary();
 
@@ -190,6 +176,11 @@ class MacOS {
 
     IOHIDDeviceSetReport = downcallHandle("IOHIDDeviceSetReport", FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_INT, ADDRESS, JAVA_LONG));
     IOHIDDeviceGetReport = downcallHandle("IOHIDDeviceGetReport", FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_INT, ADDRESS, JAVA_LONG));
+  }
+
+  private static MemorySegment requireCoreFoundationSymbol(SymbolLookup lookup, String name) {
+    return lookup.find(name)
+        .orElseThrow(() -> new UnsatisfiedLinkError("CoreFoundation symbol not found: " + name));
   }
 
   /**
