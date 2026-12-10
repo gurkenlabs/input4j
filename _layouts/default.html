@@ -82,6 +82,7 @@
     {{ content }}
   </main>
   {% include footer.html %}
+  <script src="{{ '/assets/js/github-stars.js' | relative_url }}" defer></script>
   {% if page.code_examples %}
   <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js" defer></script>
   {% for language in page.code_examples %}

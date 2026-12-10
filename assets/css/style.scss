@@ -343,6 +343,12 @@ img {
   transition: all 0.2s ease;
 }
 
+.github-star-count {
+  min-width: 4ch;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
 .btn-github:hover {
   background: var(--bg-tertiary);
   border-color: rgba(255, 255, 255, 0.15);
@@ -554,6 +560,11 @@ img {
 .platform-actions {
   margin-top: var(--space-lg);
   text-align: center;
+}
+
+.platform-actions p {
+  margin-bottom: var(--space-md);
+  color: var(--text-secondary);
 }
 
 .card {
