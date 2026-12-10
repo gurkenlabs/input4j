@@ -27,8 +27,8 @@ jobs:
           - windows-latest
           - macos-latest
         java:
-          - 22
           - 25
+          - 27
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -60,5 +60,5 @@ jobs:
           path: '**/test-results/**/*.xml'
 
       - name: Code Style Validation
-        if: matrix.os == 'ubuntu-latest' && matrix.java == '22'
+        if: matrix.os == 'ubuntu-latest' && matrix.java == 25
         run: ./gradlew spotlessCheck
