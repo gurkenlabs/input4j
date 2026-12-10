@@ -18,13 +18,6 @@ class MacOS {
   private static final int kCFStringEncodingUTF8 = 0x08000100;
   private static final int kCFNumberIntType = 9;
 
-  // HID usage values (kHIDUsage_GD_*) used to narrow the IOHIDManager matching
-  // dictionary to joystick/gamepad/multi-axis controllers.
-  private static final int kHIDUsage_GD_Joystick = 0x04;
-  private static final int kHIDUsage_GD_Gamepad = 0x05;
-  private static final int kHIDUsage_GD_MultiAxisController = 0x08;
-  private static final int kHIDPage_GenericDesktop = 0x01;
-
   // IOHID Report Types
   // See: kIOHIDReportType (Apple Developer Documentation)
   static final int kIOHIDReportTypeInput = 0;
@@ -48,15 +41,6 @@ class MacOS {
   private static final MemorySegment kCFTypeDictionaryValueCallBacks;
   private static final MemorySegment kCFTypeArrayCallBacks;
 
-  /**
-   * Singleton matching dictionary for the IOHIDManager, restricting the
-   * matched devices to joystick / gamepad / multi-axis controller on the
-   * Generic Desktop usage page. Built once at class init and reused across
-   * {@link #initHIDManager} invocations. The IOHIDManager retains the dict
-   * for as long as it is scheduled, so we never release our +1 reference.
-   */
-  private static final MemorySegment GAMEPAD_MATCHING_DICTIONARY;
-
   private static final MethodHandle CFRelease;
   private static final MethodHandle CFStringCreateWithCString;
   private static final MethodHandle CFNumberGetValue;
@@ -77,7 +61,7 @@ class MacOS {
   private static final MethodHandle IOHIDManagerCreate;
   private static final MethodHandle IOHIDManagerOpen;
   private static final MethodHandle IOHIDManagerCopyDevices;
-  private static final MethodHandle IOHIDManagerSetDeviceMatching;
+  private static final MethodHandle IOHIDManagerSetDeviceMatchingMultiple;
   private static final MethodHandle IOHIDManagerRegisterInputValueCallback;
   private static final MethodHandle IOHIDManagerScheduleWithRunLoop;
   private static final MethodHandle IOHIDManagerClose;
@@ -123,8 +107,6 @@ class MacOS {
         cfLookup, "kCFTypeDictionaryValueCallBacks");
     kCFTypeArrayCallBacks = requireCoreFoundationSymbol(cfLookup, "kCFTypeArrayCallBacks");
 
-  GAMEPAD_MATCHING_DICTIONARY = createGamepadMatchingDictionary();
-
     // CoreFoundation methods
     CFRelease = downcallHandle("CFRelease", FunctionDescriptor.ofVoid(ADDRESS));
     CFStringCreateWithCString = downcallHandle("CFStringCreateWithCString", FunctionDescriptor.of(ADDRESS, ADDRESS, ADDRESS, JAVA_INT));
@@ -149,7 +131,8 @@ class MacOS {
     IOHIDManagerCreate = downcallHandle("IOHIDManagerCreate", FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_INT));
     IOHIDManagerOpen = downcallHandle("IOHIDManagerOpen", FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT));
     IOHIDManagerCopyDevices = downcallHandle("IOHIDManagerCopyDevices", FunctionDescriptor.of(ADDRESS, ADDRESS));
-    IOHIDManagerSetDeviceMatching = downcallHandle("IOHIDManagerSetDeviceMatching", FunctionDescriptor.ofVoid(ADDRESS, ADDRESS));
+    IOHIDManagerSetDeviceMatchingMultiple = downcallHandle(
+        "IOHIDManagerSetDeviceMatchingMultiple", FunctionDescriptor.ofVoid(ADDRESS, ADDRESS));
     IOHIDManagerRegisterInputValueCallback = downcallHandle("IOHIDManagerRegisterInputValueCallback", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, ADDRESS));
     IOHIDManagerScheduleWithRunLoop = downcallHandle("IOHIDManagerScheduleWithRunLoop", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, ADDRESS));
     IOHIDManagerClose = downcallHandle("IOHIDManagerClose", FunctionDescriptor.of(JAVA_INT, ADDRESS));
@@ -263,7 +246,7 @@ class MacOS {
         throw new RuntimeException("Failed to open HID manager: " + openResult);
       }
 
-      IOHIDManagerSetDeviceMatching.invoke(hidManager, GAMEPAD_MATCHING_DICTIONARY);
+      setGamepadMatching(hidManager);
       IOHIDManagerRegisterInputValueCallback.invoke(hidManager, hidInputValueCallbackPointer, MemorySegment.NULL);
       return hidManager;
     } catch (Throwable t) {
@@ -271,44 +254,28 @@ class MacOS {
     }
   }
 
-  /**
-   * Builds the singleton {@link #GAMEPAD_MATCHING_DICTIONARY}. See that
-   * field for the matching semantics. The returned {@link MemorySegment}
-   * is a +1 retain owned by the JVM (never released).
-   */
-  private static MemorySegment createGamepadMatchingDictionary() {
+  private static void setGamepadMatching(MemorySegment hidManager) throws Throwable {
     try (var arena = Arena.ofConfined()) {
-      var usagesArray = (MemorySegment) CFArrayCreateMutable.invoke(
+      var criteria = (MemorySegment) CFArrayCreateMutable.invoke(
           MemorySegment.NULL, 0L, kCFTypeArrayCallBacks);
       try {
-        for (int usage : new int[] {kHIDUsage_GD_Joystick, kHIDUsage_GD_Gamepad, kHIDUsage_GD_MultiAxisController}) {
-          var usageValue = arena.allocate(JAVA_INT);
-          usageValue.set(JAVA_INT, 0, usage);
-          var usageNumber = (MemorySegment) CFNumberCreate.invoke(
-              MemorySegment.NULL, kCFNumberIntType, usageValue);
+        // Each PrimaryUsage is a single number. IOKit matches any dictionary in the array.
+        for (var type : IOHIDDevice.IOHIDDeviceType.values()) {
+          var matching = (MemorySegment) CFDictionaryCreateMutable.invoke(
+              MemorySegment.NULL, 0L, kCFTypeDictionaryKeyCallBacks, kCFTypeDictionaryValueCallBacks);
           try {
-            CFArrayAppendValue.invoke(usagesArray, usageNumber);
+            putCFDictionaryInt(
+                matching, arena, kIOHIDPrimaryUsagePageKey, type.getPrimaryUsagePage());
+            putCFDictionaryInt(matching, arena, kIOHIDPrimaryUsageKey, type.getPrimaryUsage());
+            CFArrayAppendValue.invoke(criteria, matching);
           } finally {
-            CFRelease.invoke(usageNumber);
+            CFRelease.invoke(matching);
           }
         }
-
-        var matchingDict = (MemorySegment) CFDictionaryCreateMutable.invoke(
-            MemorySegment.NULL, 0L, kCFTypeDictionaryKeyCallBacks, kCFTypeDictionaryValueCallBacks);
-        try {
-          putCFDictionaryInt(matchingDict, arena, kIOHIDPrimaryUsagePageKey, kHIDPage_GenericDesktop);
-          putCFDictionaryValue(matchingDict, arena, kIOHIDPrimaryUsageKey, usagesArray);
-          return matchingDict;
-        } catch (Throwable t) {
-          CFRelease.invoke(matchingDict);
-          throw t;
-        }
-      } catch (Throwable t) {
-        CFRelease.invoke(usagesArray);
-        throw t;
+        IOHIDManagerSetDeviceMatchingMultiple.invoke(hidManager, criteria);
+      } finally {
+        CFRelease.invoke(criteria);
       }
-    } catch (Throwable t) {
-      throw new RuntimeException(t);
     }
   }
 
@@ -326,16 +293,6 @@ class MacOS {
       }
     } finally {
       CFRelease.invoke(number);
-    }
-  }
-
-  private static void putCFDictionaryValue(MemorySegment dict, Arena arena, String key, MemorySegment value) throws Throwable {
-    var keyString = (MemorySegment) CFStringCreateWithCString.invoke(
-        MemorySegment.NULL, arena.allocateFrom(key), kCFStringEncodingUTF8);
-    try {
-      CFDictionarySetValue.invoke(dict, keyString, value);
-    } finally {
-      CFRelease.invoke(keyString);
     }
   }
 
