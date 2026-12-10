@@ -1,17 +1,83 @@
 package de.gurkenlabs.input4j.foreign.macos.iokit;
 
+import java.io.IOException;
+import java.lang.foreign.Arena;
+import java.lang.foreign.FunctionDescriptor;
+import java.lang.foreign.Linker;
+import java.lang.foreign.MemorySegment;
+import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Field;
 import java.util.List;
 import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledOnOs;
+import org.junit.jupiter.api.condition.OS;
 
 import de.gurkenlabs.input4j.InputComponent;
 import de.gurkenlabs.input4j.InputDevice;
+import de.gurkenlabs.input4j.InputDevices;
+import de.gurkenlabs.input4j.foreign.NativeHelper;
 
+import static java.lang.foreign.ValueLayout.ADDRESS;
+import static java.lang.foreign.ValueLayout.JAVA_INT;
 import static org.junit.jupiter.api.Assertions.*;
 
 public class IOKitPluginTests {
+  @Test
+  @EnabledOnOs(OS.MAC)
+  void init_canEnumerateAndCloseRepeatedly() throws IOException {
+    for (int i = 0; i < 2; i++) {
+      try (var plugin = InputDevices.init(InputDevices.InputLibrary.MACOS_IOKIT)) {
+        assertNotNull(plugin, "macOS IOKit initialization failed");
+        for (var device : plugin.getAll()) {
+          assertDoesNotThrow(device::poll);
+        }
+      }
+    }
+  }
+
+  @Test
+  @EnabledOnOs(OS.MAC)
+  void getSupportedHIDDevices_returnsEmptyForUnmatchedNativeManager() throws Throwable {
+    MethodHandles.lookup().ensureInitialized(MacOS.class);
+    var create = NativeHelper.downcallHandle(
+        "IOHIDManagerCreate", FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_INT));
+    var release = NativeHelper.downcallHandle("CFRelease", FunctionDescriptor.ofVoid(ADDRESS));
+    try (var arena = Arena.ofConfined()) {
+      // A fresh manager has no matching notifications and no enumerated devices.
+      var manager = (MemorySegment) create.invokeExact(MemorySegment.NULL, 0);
+      assertNotEquals(MemorySegment.NULL, manager);
+      try {
+        assertTrue(MacOS.getSupportedHIDDevices(arena, manager).isEmpty());
+      } finally {
+        release.invokeExact(manager);
+      }
+    }
+  }
+
+  @Test
+  void hidInputValueCallback_ignoresMissingPayloadAcrossFfmBoundary() throws Throwable {
+    try (var plugin = new IOKitPlugin(); var arena = Arena.ofConfined()) {
+      var callback = Linker.nativeLinker().downcallHandle(
+          plugin.hidInputValueCallbackPointer(arena),
+          FunctionDescriptor.ofVoid(ADDRESS, JAVA_INT, ADDRESS, ADDRESS));
+
+      callback.invokeExact(
+          MemorySegment.NULL, IOReturn.kIOReturnError, MemorySegment.NULL, MemorySegment.NULL);
+      callback.invokeExact(
+          MemorySegment.NULL, IOReturn.kIOReturnSuccess, MemorySegment.NULL, MemorySegment.NULL);
+    }
+  }
+
+  @Test
+  void populateDevices_publishesEmptyDeviceList() {
+    try (var plugin = new IOKitPlugin()) {
+      plugin.populateDevices(List.of());
+      assertTrue(plugin.getAll().isEmpty());
+    }
+  }
+
   @Test
   void testNormalizeInputValue() {
     IOHIDElement element = new IOHIDElement();

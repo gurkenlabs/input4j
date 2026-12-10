@@ -8,6 +8,8 @@ import java.lang.invoke.MethodHandle;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.List;
+import java.util.function.BooleanSupplier;
 
 import static de.gurkenlabs.input4j.foreign.NativeHelper.downcallHandle;
 import static java.lang.foreign.ValueLayout.*;
@@ -33,6 +35,8 @@ class MacOS {
   private static final String kIOHIDPrimaryUsagePageKey = "PrimaryUsagePage";
 
   private static final String kCFRunLoopDefaultMode = "kCFRunLoopDefaultMode";
+  private static final int kCFRunLoopRunTimedOut = 3;
+  private static final double RUN_LOOP_INTERVAL_SECONDS = 0.1;
 
   // CoreFoundation collection/box call-back structs, looked up at static init
   // time from the CoreFoundation framework so we do not have to depend on
@@ -55,8 +59,7 @@ class MacOS {
   private static final MethodHandle CFSetGetValues;
   private static final MethodHandle CFStringGetCString;
   private static final MethodHandle CFRunLoopGetCurrent;
-  private static final MethodHandle CFRunLoopRun;
-  private static final MethodHandle CFRunLoopStop;
+  private static final MethodHandle CFRunLoopRunInMode;
 
   private static final MethodHandle IOHIDManagerCreate;
   private static final MethodHandle IOHIDManagerOpen;
@@ -86,9 +89,6 @@ class MacOS {
   private static final MethodHandle IOHIDElementGetUnitExponent;
   private static final MethodHandle IOHIDElementGetReportSize;
   private static final MethodHandle IOHIDDeviceSetReport;
-  // Reserved for future use (e.g., reading device state, force feedback query)
-  @SuppressWarnings("unused")
-  private static final MethodHandle IOHIDDeviceGetReport;
 
   static {
     System.load("/System/Library/Frameworks/CoreFoundation.framework/CoreFoundation");
@@ -124,8 +124,8 @@ class MacOS {
     CFSetGetValues = downcallHandle("CFSetGetValues", FunctionDescriptor.ofVoid(ADDRESS, ADDRESS));
     CFStringGetCString = downcallHandle("CFStringGetCString", FunctionDescriptor.of(JAVA_BOOLEAN, ADDRESS, ADDRESS, JAVA_INT, JAVA_INT));
     CFRunLoopGetCurrent = downcallHandle("CFRunLoopGetCurrent", FunctionDescriptor.of(ADDRESS));
-    CFRunLoopRun = downcallHandle("CFRunLoopRun", FunctionDescriptor.ofVoid());
-    CFRunLoopStop = downcallHandle("CFRunLoopStop", FunctionDescriptor.ofVoid(ADDRESS));
+    CFRunLoopRunInMode = downcallHandle("CFRunLoopRunInMode",
+        FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_DOUBLE, JAVA_BOOLEAN));
 
     // IOKit methods
     IOHIDManagerCreate = downcallHandle("IOHIDManagerCreate", FunctionDescriptor.of(ADDRESS, ADDRESS, JAVA_INT));
@@ -133,9 +133,12 @@ class MacOS {
     IOHIDManagerCopyDevices = downcallHandle("IOHIDManagerCopyDevices", FunctionDescriptor.of(ADDRESS, ADDRESS));
     IOHIDManagerSetDeviceMatchingMultiple = downcallHandle(
         "IOHIDManagerSetDeviceMatchingMultiple", FunctionDescriptor.ofVoid(ADDRESS, ADDRESS));
-    IOHIDManagerRegisterInputValueCallback = downcallHandle("IOHIDManagerRegisterInputValueCallback", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, ADDRESS));
-    IOHIDManagerScheduleWithRunLoop = downcallHandle("IOHIDManagerScheduleWithRunLoop", FunctionDescriptor.of(JAVA_INT, ADDRESS, ADDRESS, ADDRESS));
-    IOHIDManagerClose = downcallHandle("IOHIDManagerClose", FunctionDescriptor.of(JAVA_INT, ADDRESS));
+    IOHIDManagerRegisterInputValueCallback = downcallHandle(
+        "IOHIDManagerRegisterInputValueCallback", FunctionDescriptor.ofVoid(ADDRESS, ADDRESS, ADDRESS));
+    IOHIDManagerScheduleWithRunLoop = downcallHandle(
+        "IOHIDManagerScheduleWithRunLoop", FunctionDescriptor.ofVoid(ADDRESS, ADDRESS, ADDRESS));
+    IOHIDManagerClose = downcallHandle(
+        "IOHIDManagerClose", FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT));
 
     IOHIDDeviceGetProperty = downcallHandle("IOHIDDeviceGetProperty", FunctionDescriptor.of(ADDRESS, JAVA_LONG, ADDRESS));
     IOHIDDeviceCopyMatchingElements = downcallHandle("IOHIDDeviceCopyMatchingElements", FunctionDescriptor.of(ADDRESS, JAVA_LONG, ADDRESS, JAVA_INT));
@@ -157,8 +160,8 @@ class MacOS {
     IOHIDElementGetUnitExponent = downcallHandle("IOHIDElementGetUnitExponent", FunctionDescriptor.of(JAVA_INT, JAVA_LONG));
     IOHIDElementGetReportSize = downcallHandle("IOHIDElementGetReportSize", FunctionDescriptor.of(JAVA_INT, JAVA_LONG));
 
-    IOHIDDeviceSetReport = downcallHandle("IOHIDDeviceSetReport", FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_INT, ADDRESS, JAVA_LONG));
-    IOHIDDeviceGetReport = downcallHandle("IOHIDDeviceGetReport", FunctionDescriptor.of(JAVA_INT, JAVA_LONG, JAVA_INT, ADDRESS, JAVA_LONG));
+    IOHIDDeviceSetReport = downcallHandle("IOHIDDeviceSetReport",
+        FunctionDescriptor.of(JAVA_INT, ADDRESS, JAVA_INT, JAVA_LONG, ADDRESS, JAVA_LONG));
   }
 
   private static MemorySegment requireCoreFoundationSymbol(SymbolLookup lookup, String name) {
@@ -240,15 +243,24 @@ class MacOS {
   static MemorySegment initHIDManager(MemorySegment hidInputValueCallbackPointer) {
     try {
       var hidManager = (MemorySegment) IOHIDManagerCreate.invoke(MemorySegment.NULL, 0x00);
-
-      var openResult = (int) IOHIDManagerOpen.invoke(hidManager, 0);
-      if (openResult != IOReturn.kIOReturnSuccess) {
-        throw new RuntimeException("Failed to open HID manager: " + openResult);
+      if (hidManager.equals(MemorySegment.NULL)) {
+        throw new IllegalStateException("Failed to create HID manager");
       }
 
-      setGamepadMatching(hidManager);
-      IOHIDManagerRegisterInputValueCallback.invoke(hidManager, hidInputValueCallbackPointer, MemorySegment.NULL);
-      return hidManager;
+      try {
+        var openResult = (int) IOHIDManagerOpen.invoke(hidManager, 0);
+        if (openResult != IOReturn.kIOReturnSuccess) {
+          throw new IllegalStateException("Failed to open HID manager: " + openResult);
+        }
+
+        setGamepadMatching(hidManager);
+        IOHIDManagerRegisterInputValueCallback.invoke(
+            hidManager, hidInputValueCallbackPointer, MemorySegment.NULL);
+        return hidManager;
+      } catch (Throwable t) {
+        CFRelease.invoke(hidManager);
+        throw t;
+      }
     } catch (Throwable t) {
       throw new RuntimeException(t);
     }
@@ -297,15 +309,19 @@ class MacOS {
   }
 
   /**
-   * Closes the HID manager.
+   * Closes the HID manager and releases the reference from {@link #initHIDManager}.
    *
    * @param hidManager The HID manager to close.
    * @return The result of the close operation.
    * @throws RuntimeException if an error occurs during the close operation.
    */
-  static int IOHIDManagerClose(MemorySegment hidManager) {
+  static int closeHIDManager(MemorySegment hidManager) {
     try {
-      return (int) IOHIDManagerClose.invoke(hidManager);
+      try {
+        return (int) IOHIDManagerClose.invoke(hidManager, 0);
+      } finally {
+        CFRelease.invoke(hidManager);
+      }
     } catch (Throwable t) {
       throw new RuntimeException(t);
     }
@@ -316,44 +332,26 @@ class MacOS {
    *
    * @param memoryArena The memory arena to use for allocations.
    * @param hidManager  The HID manager for which to run the event loop.
+   * @param stopRequested Whether shutdown has been requested.
    * @throws RuntimeException if an error occurs during the event loop execution.
    */
-  static void runEventLoop(Arena memoryArena, MemorySegment hidManager) {
+  static void runEventLoop(
+      Arena memoryArena, MemorySegment hidManager, BooleanSupplier stopRequested) {
     try {
-      var kCFRunLoopDefaultModeString = (MemorySegment) CFStringCreateWithCString.invoke(MemorySegment.NULL, memoryArena.allocateFrom(kCFRunLoopDefaultMode), kCFStringEncodingUTF8);
+      var mode = (MemorySegment) CFStringCreateWithCString.invoke(
+          MemorySegment.NULL, memoryArena.allocateFrom(kCFRunLoopDefaultMode), kCFStringEncodingUTF8);
       try {
-        IOHIDManagerScheduleWithRunLoop.invoke(hidManager, CFRunLoopGetCurrent.invoke(), kCFRunLoopDefaultModeString);
+        IOHIDManagerScheduleWithRunLoop.invoke(hidManager, CFRunLoopGetCurrent.invoke(), mode);
+        // Check for shutdown even when no input arrives or close raced with the first activation.
+        while (!stopRequested.getAsBoolean()) {
+          int result = (int) CFRunLoopRunInMode.invoke(mode, RUN_LOOP_INTERVAL_SECONDS, false);
+          if (result != kCFRunLoopRunTimedOut) {
+            return;
+          }
+        }
       } finally {
-        CFRelease.invoke(kCFRunLoopDefaultModeString);
+        CFRelease.invoke(mode);
       }
-
-      CFRunLoopRun.invoke();
-    } catch (Throwable t) {
-      throw new RuntimeException(t);
-    }
-  }
-
-  /**
-   * Returns the {@code CFRunLoopRef} for the calling thread. Used by
-   * {@link IOKitPlugin} to capture the event-loop thread's run loop so
-   * {@link #CFRunLoopStop(MemorySegment)} can later wake it.
-   */
-  static MemorySegment CFRunLoopGetCurrent() {
-    try {
-      return (MemorySegment) CFRunLoopGetCurrent.invoke();
-    } catch (Throwable t) {
-      throw new RuntimeException(t);
-    }
-  }
-
-  /**
-   * Forces a run loop to stop. {@code CFRunLoopRun} checks this flag at
-   * the top of each iteration; an in-flight callback is allowed to
-   * complete first.
-   */
-  static void CFRunLoopStop(MemorySegment runLoop) {
-    try {
-      CFRunLoopStop.invoke(runLoop);
     } catch (Throwable t) {
       throw new RuntimeException(t);
     }
@@ -362,68 +360,70 @@ class MacOS {
   /**
    * Retrieves the supported HID devices from the HID manager.
    *
-   * @param memoryArena The memory arena to use for allocations.
+   * @param memoryArena The arena that owns the returned devices' native references.
    * @param hidManager  The HID manager from which to retrieve the devices.
    * @return A collection of supported HID devices.
    * @throws RuntimeException if an error occurs during the retrieval.
    */
   static Collection<IOHIDDevice> getSupportedHIDDevices(Arena memoryArena, MemorySegment hidManager) {
     try {
-      // Copy the set of devices from the HID manager
-      var deviceSet = (MemorySegment) IOHIDManagerCopyDevices.invoke(hidManager);
-      if (deviceSet.equals(MemorySegment.NULL)) {
-        throw new RuntimeException("Failed to copy devices from HID manager");
+      var snapshot = (MemorySegment) IOHIDManagerCopyDevices.invoke(hidManager);
+      if (snapshot.equals(MemorySegment.NULL)) {
+        return List.of();
+      }
+
+      MemorySegment deviceSet;
+      try {
+        // The snapshot keeps device references alive even if IOKit removes an unplugged
+        // device from its own set. The worker clears its device index before closing the arena.
+        deviceSet = snapshot.reinterpret(memoryArena, MacOS::releaseCFObject);
+      } catch (RuntimeException | Error e) {
+        CFRelease.invoke(snapshot);
+        throw e;
       }
 
       var hidDevices = new ArrayList<IOHIDDevice>();
-      try {
-        var count = (long) CFSetGetCount.invoke(deviceSet);
+      var count = (long) CFSetGetCount.invoke(deviceSet);
+      var devices = memoryArena.allocate(ADDRESS, count);
+      CFSetGetValues.invoke(deviceSet, devices);
 
-        // Allocate memory for the devices
-        var devices = memoryArena.allocate(JAVA_LONG, count);
-        CFSetGetValues.invoke(deviceSet, devices);
+      for (long i = 0; i < count; i++) {
+        var device = new IOHIDDevice();
+        device.address = devices.getAtIndex(ADDRESS, i).address();
 
-        for (long i = 0; i < count; i++) {
-          var device = new IOHIDDevice();
-          device.address = devices.get(JAVA_LONG, i * JAVA_LONG.byteSize());
-
-          // Initialize the device and check if it is supported
-          if (!initializeDevice(memoryArena, device)) {
-            continue;
-          }
-
-          // Copy matching elements for the device
-          var elements = (MemorySegment) IOHIDDeviceCopyMatchingElements.invoke(device.address, MemorySegment.NULL, 0);
-          if (!elements.equals(MemorySegment.NULL)) {
-            try {
-              var elementCount = (long) CFArrayGetCount.invoke(elements);
-              for (long j = 0; j < elementCount; j++) {
-                var elementAddress = (MemorySegment) CFArrayGetValueAtIndex.invoke(elements, j);
-                if (elementAddress.equals(MemorySegment.NULL)) {
-                  continue;
-                }
-
-                // Get the IOHIDElement and add it to the device
-                var element = getIOHIDElement(memoryArena, elementAddress);
-                device.addElement(element);
-              }
-            } finally {
-              // IOHIDDeviceCopyMatchingElements follows the Create Rule: caller owns the +1 retain.
-              CFRelease.invoke(elements);
-            }
-          }
-
-          // Add the device to the list of HID devices
-          hidDevices.add(device);
+        if (!initializeDevice(memoryArena, device)) {
+          continue;
         }
 
-        return hidDevices;
-      } finally {
-        // IOHIDManagerCopyDevices follows the Create Rule: caller owns the +1 retain.
-        CFRelease.invoke(deviceSet);
+        var elements = (MemorySegment) IOHIDDeviceCopyMatchingElements.invoke(
+            device.address, MemorySegment.NULL, 0);
+        if (!elements.equals(MemorySegment.NULL)) {
+          try {
+            var elementCount = (long) CFArrayGetCount.invoke(elements);
+            for (long j = 0; j < elementCount; j++) {
+              var elementAddress = (MemorySegment) CFArrayGetValueAtIndex.invoke(elements, j);
+              if (!elementAddress.equals(MemorySegment.NULL)) {
+                device.addElement(getIOHIDElement(memoryArena, elementAddress));
+              }
+            }
+          } finally {
+            CFRelease.invoke(elements);
+          }
+        }
+
+        hidDevices.add(device);
       }
+      return hidDevices;
     } catch (Throwable t) {
       throw new RuntimeException(t);
+    }
+  }
+
+  private static void releaseCFObject(MemorySegment reference) {
+    try {
+      CFRelease.invoke(reference);
+    } catch (Throwable t) {
+      throw new IllegalStateException("Could not release a CoreFoundation reference", t);
     }
   }
 
@@ -505,34 +505,18 @@ class MacOS {
    *
    * @param device  The HID device address.
    * @param reportType The report type (kIOHIDReportTypeOutput for output reports).
+   * @param reportId The report identifier.
    * @param report   The report data.
    * @param reportLength The length of the report.
    * @return The result of the operation.
    * @throws RuntimeException if an error occurs during the invocation.
    * @see IOHIDDeviceSetReport (Apple Developer Documentation)
    */
-  static int IOHIDDeviceSetReport(long device, int reportType, MemorySegment report, long reportLength) {
+  static int IOHIDDeviceSetReport(
+      long device, int reportType, long reportId, MemorySegment report, long reportLength) {
     try {
-      return (int) IOHIDDeviceSetReport.invoke(device, reportType, report, reportLength);
-    } catch (Throwable t) {
-      throw new RuntimeException(t);
-    }
-  }
-
-  /**
-   * Gets a report from the HID device.
-   *
-   * @param device      The HID device address.
-   * @param reportType  The report type (kIOHIDReportTypeInput for input reports).
-   * @param report      The buffer to store the report.
-   * @param reportLength The length of the report buffer.
-   * @return The result of the operation.
-   * @throws RuntimeException if an error occurs during the invocation.
-   * @see IOHIDDeviceGetReport (Apple Developer Documentation)
-   */
-  static int IOHIDDeviceGetReport(long device, int reportType, MemorySegment report, long reportLength) {
-    try {
-      return (int) IOHIDDeviceGetReport.invoke(device, reportType, report, reportLength);
+      return (int) IOHIDDeviceSetReport.invoke(
+          MemorySegment.ofAddress(device), reportType, reportId, report, reportLength);
     } catch (Throwable t) {
       throw new RuntimeException(t);
     }
