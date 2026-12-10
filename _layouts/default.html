@@ -1,33 +1,34 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+  {% assign canonical = page.url | absolute_url %}
+  {% assign description = page.description | default: site.description %}
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>{% if page.title %}{{ page.title }} - input4j{% else %}input4j - Java Gamepad & Controller Library{% endif %}</title>
-  <meta name="description" content="{% if page.description %}{{ page.description }}{% else %}{{ site.description }}{% endif %}">
-  <meta name="keywords" content="java gamepad, java controller, java joystick, gamepad library, controller input, XInput java, DirectInput java, cross-platform java, java game controller, gamepad support, JInput alternative, no JNI, evdev, IOKit, HID">
+  <title>{% if page.title %}{{ page.title | escape }} - input4j{% else %}input4j - Java Gamepad &amp; Controller Library{% endif %}</title>
+  <meta name="description" content="{{ description | escape }}">
   <meta name="author" content="gurkenlabs">
-  <meta name="robots" content="index, follow">
+  {% if page.noindex %}<meta name="robots" content="noindex, follow">{% endif %}
   <meta name="format-detection" content="telephone=no">
   
   <!-- Open Graph -->
   <meta property="og:type" content="website">
-  <meta property="og:url" content="{{ site.url }}{{ page.url }}">
-  <meta property="og:title" content="{% if page.og_title %}{{ page.og_title }}{% elsif page.title %}{{ page.title }}{% else %}{{ site.title }}{% endif %}">
-  <meta property="og:description" content="{% if page.description %}{{ page.description | truncate: 65 }}{% else %}Cross-platform Java gamepad and controller input library.{% endif %}">
+  <meta property="og:url" content="{{ canonical }}">
+  <meta property="og:title" content="{% if page.og_title %}{{ page.og_title | escape }}{% elsif page.title %}{{ page.title | escape }}{% else %}{{ site.title }}{% endif %}">
+  <meta property="og:description" content="{{ description | escape }}">
   <meta property="og:image" content="{{ '/assets/input4j_logo.png' | absolute_url }}">
   <meta property="og:site_name" content="{{ site.title }}">
   
   <!-- Twitter -->
   <meta name="twitter:card" content="summary">
-  <meta name="twitter:title" content="{% if page.title %}{{ page.title }} - input4j{% else %}{{ site.title }}{% endif %}">
-  <meta name="twitter:description" content="{% if page.description %}{{ page.description }}{% else %}Cross-platform Java gamepad and controller input library with zero native dependencies for Windows, Linux, and macOS.{% endif %}">
+  <meta name="twitter:title" content="{% if page.title %}{{ page.title | escape }} - input4j{% else %}{{ site.title }}{% endif %}">
+  <meta name="twitter:description" content="{{ description | escape }}">
   <meta name="twitter:image" content="{{ '/assets/input4j_logo.png' | absolute_url }}">
   <meta name="twitter:site" content="@gurkenlabs">
   <meta name="twitter:creator" content="@gurkenlabs">
   
   <!-- Canonical -->
-  <link rel="canonical" href="{{ site.url }}{{ page.url }}">
+  <link rel="canonical" href="{{ canonical }}">
   
   <!-- Fonts -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -46,65 +47,36 @@
   <!-- Theme Color -->
   <meta name="theme-color" content="#009485">
   
-  <!-- Structured Data -->
-  <script type="application/ld+json">
-  {
-    "@context": "https://schema.org",
-    "@type": "SoftwareSourceCode",
-    "name": "input4j",
-    "description": "A lightweight, cross-platform Java library for unified input device handling",
-    "url": "{{ site.url }}{{ site.baseurl }}",
-    "author": {
-      "@type": "Organization",
-      "name": "gurkenlabs",
-      "url": "https://gurkenlabs.de"
-    },
-    "codeRepository": "https://github.com/gurkenlabs/input4j",
-    "license": "https://opensource.org/licenses/MIT",
-    "programmingLanguage": {
-      "@type": "ComputerLanguage",
-      "name": "Java",
-      "version": "22+"
-    },
-    "operatingSystem": ["Windows", "Linux", "macOS"],
-    "applicationCategory": "DeveloperApplication",
-    "softwareVersion": "1.5.0",
-    "downloadUrl": "https://repo1.maven.org/maven2/de/gurkenlabs/input4j/1.5.0/input4j-1.5.0.jar",
-    "softwareRequirements": "Java 22+",
-    "uploadDate": "2024-01-15",
-    "keywords": "Java input library, gamepad API, joystick input, cross-platform Java, XInput, DirectInput, evdev, IOKit, HID, game controller"
-  }
-  </script>
+  {% if page.url == "/" %}
   <script type="application/ld+json">
   {
     "@context": "https://schema.org",
     "@type": "SoftwareApplication",
+    "@id": "{{ '/' | absolute_url }}#input4j",
     "name": "input4j",
-    "description": "A lightweight, cross-platform Java library for unified gamepad and joystick input handling",
-    "url": "https://gurkenlabs.github.io/input4j/",
+    "description": {{ site.description | jsonify }},
+    "url": "{{ '/' | absolute_url }}",
     "applicationCategory": "DeveloperApplication",
-    "applicationSubCategory": "Game Development Library",
     "operatingSystem": ["Windows", "Linux", "macOS"],
     "author": {
       "@type": "Organization",
       "name": "gurkenlabs",
       "url": "https://gurkenlabs.de"
     },
-    "provider": {
-      "@type": "Organization",
-      "name": "gurkenlabs"
-    },
-    "offers": {
-      "@type": "Offer",
-      "price": "0",
-      "priceCurrency": "USD",
-      "availability": "https://schema.org/InStock"
-    },
-    "downloadUrl": "https://repo1.maven.org/maven2/de/gurkenlabs/input4j/1.5.0/input4j-1.5.0.jar",
-    "softwareVersion": "1.5.0",
-    "softwareRequirements": "Java 22+"
+    "license": "https://opensource.org/licenses/MIT",
+    "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" },
+    "downloadUrl": "https://repo.maven.apache.org/maven2/de/gurkenlabs/input4j/{{ site.input4j_version }}/input4j-{{ site.input4j_version }}.jar",
+    "softwareVersion": "{{ site.input4j_version }}",
+    "softwareRequirements": "Java 22 or later",
+    "sameAs": [
+      "https://github.com/gurkenlabs/input4j",
+      "https://central.sonatype.com/artifact/de.gurkenlabs/input4j"
+    ]
   }
   </script>
+  {% elsif page.breadcrumbs %}
+    {% include breadcrumbs.jsonld.html %}
+  {% endif %}
 </head>
 <body>
   {% include navigation.html %}

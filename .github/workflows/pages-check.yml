@@ -1,0 +1,44 @@
+name: Pages checks
+
+on:
+  pull_request:
+    branches: [gh-pages]
+  push:
+    branches: [gh-pages]
+
+permissions:
+  contents: read
+
+jobs:
+  verify-pages:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+          bundler-cache: true
+      - name: Build and verify the site
+        env:
+          JEKYLL_ENV: production
+        run: |
+          bundle exec jekyll build --strict_front_matter
+          python3 .github/scripts/verify_pages.py
+      - name: Read the documented release version
+        id: release
+        run: ruby -ryaml -e 'puts "version=#{YAML.load_file("_config.yml").fetch("input4j_version")}"' >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ steps.release.outputs.version }}
+          path: _input4j_src
+      - uses: actions/setup-java@v6.3.0
+        with:
+          distribution: temurin
+          java-version: "25"
+      - name: Compile Quick Start against the documented release
+        run: |
+          find _input4j_src/src/main/java -name '*.java' -print > "$RUNNER_TEMP/input4j-sources"
+          javac --release 22 -encoding UTF-8 -d "$RUNNER_TEMP/input4j-classes" \
+            @"$RUNNER_TEMP/input4j-sources"
+          javac --release 22 -encoding UTF-8 -cp "$RUNNER_TEMP/input4j-classes" \
+            -d "$RUNNER_TEMP/quickstart" _includes/examples/QuickStart.java

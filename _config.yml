@@ -1,25 +1,21 @@
 title: input4j
-description: Lightweight, cross-platform Java input device library
+description: Java gamepad and joystick input for Windows, Linux, and macOS without bundled native binaries.
 url: "https://gurkenlabs.github.io"
 baseurl: "/input4j"
+input4j_version: "1.5.0"
 include:
   - assets
 
-# Markdown Configuration
 markdown: kramdown
 kramdown:
   input: GFM
   hard_wrap: false
 
-# Sass Configuration
 sass:
   style: compressed
 
-# Build Optimizations
 future: true
 show_drafts: false
-
-# Exclude build artifacts from the output site
 exclude:
   - bin/
   - build/
