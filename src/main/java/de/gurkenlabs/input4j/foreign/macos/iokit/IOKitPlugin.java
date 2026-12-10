@@ -415,7 +415,9 @@ public class IOKitPlugin extends AbstractInputDevicePlugin {
     sendRumbleReport(ioHIDDevice.address, profile, motorValues[0], motorValues[1]);
   }
 
-  private void sendRumbleReport(long deviceAddress, ControllerRumbleProfile profile, int leftMotor, int rightMotor) {
+  // Synthetic devices can override the native write while exercising the normal close path.
+  void sendRumbleReport(
+      long deviceAddress, ControllerRumbleProfile profile, int leftMotor, int rightMotor) {
     try (Arena arena = Arena.ofConfined()) {
       var report = arena.allocate(JAVA_BYTE, profile.getReportSize());
 

@@ -7,6 +7,7 @@ import java.lang.foreign.Linker;
 import java.lang.foreign.MemorySegment;
 import java.lang.invoke.MethodHandles;
 import java.lang.reflect.Field;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -298,7 +299,16 @@ public class IOKitPluginTests {
 
   @Test
   void testPopulateDevices_clearsCookieIndexOnClose() throws Exception {
-    var plugin = new IOKitPlugin();
+    var stoppedDevices = new ArrayList<Long>();
+    var plugin = new IOKitPlugin() {
+      @Override
+      void sendRumbleReport(
+          long deviceAddress, ControllerRumbleProfile profile, int leftMotor, int rightMotor) {
+        assertEquals(0, leftMotor);
+        assertEquals(0, rightMotor);
+        stoppedDevices.add(deviceAddress);
+      }
+    };
     var button = makeElement(0x42, 0xDEADBEEFL, IOHIDElementUsage.BUTTON_1, IOHIDElementType.BUTTON);
     var device = makeDevice(0x9999L, 0x046D, 0xC21D, button);
     plugin.populateDevices(List.of(device));
@@ -306,6 +316,7 @@ public class IOKitPluginTests {
 
     plugin.close();
 
+    assertEquals(List.of(0x9999L), stoppedDevices);
     assertNull(plugin.findElement(0x9999L, 0x42));
     // nativeDevices cleared too.
     Field nativeDevicesField = IOKitPlugin.class.getDeclaredField("nativeDevices");
