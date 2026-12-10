@@ -84,8 +84,9 @@
   {% include footer.html %}
   {% if page.code_examples %}
   <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js" defer></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-java.min.js" defer></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-gradle.min.js" defer></script>
+  {% for language in page.code_examples %}
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/components/prism-{{ language | escape }}.min.js" defer></script>
+  {% endfor %}
   <script src="{{ '/assets/js/main.js' | relative_url }}" defer></script>
   {% endif %}
 </body>
