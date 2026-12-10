@@ -1,0 +1,46 @@
+<p>Add input4j to a project using Java 22 or later. Connect a controller before running the example.</p>
+
+<div class="code-block">
+  <div class="code-header">
+    <span class="code-lang">Gradle</span>
+    <button class="code-copy" onclick="copyCode(this)">Copy</button>
+  </div>
+  <pre><code class="language-gradle">dependencies {
+    implementation 'de.gurkenlabs:input4j:{{ site.input4j_version }}'
+}</code></pre>
+</div>
+
+<div class="code-block">
+  <div class="code-header">
+    <span class="code-lang">Maven</span>
+    <button class="code-copy" onclick="copyCode(this)">Copy</button>
+  </div>
+  <pre><code class="language-markup">&lt;dependency&gt;
+    &lt;groupId&gt;de.gurkenlabs&lt;/groupId&gt;
+    &lt;artifactId&gt;input4j&lt;/artifactId&gt;
+    &lt;version&gt;{{ site.input4j_version }}&lt;/version&gt;
+&lt;/dependency&gt;</code></pre>
+</div>
+
+<p>Save this program as <code>QuickStart.java</code>. Move the left stick or press the first mapped button while it polls.</p>
+{% capture quickstart %}{% include examples/QuickStart.java %}{% endcapture %}
+<div class="code-block">
+  <div class="code-header">
+    <span class="code-lang">QuickStart.java</span>
+    <button class="code-copy" onclick="copyCode(this)">Copy</button>
+  </div>
+  <pre><code class="language-java">{{ quickstart | strip | escape }}</code></pre>
+</div>
+
+<p>Pass <code>--enable-native-access=ALL-UNNAMED</code> as a JVM option when input4j is on the classpath.
+  To run the example directly, download the
+  <a href="https://repo.maven.apache.org/maven2/de/gurkenlabs/input4j/{{ site.input4j_version }}/input4j-{{ site.input4j_version }}.jar">input4j JAR</a>
+  next to <code>QuickStart.java</code> and run:</p>
+
+<div class="code-block">
+  <div class="code-header">
+    <span class="code-lang">Terminal</span>
+    <button class="code-copy" onclick="copyCode(this)">Copy</button>
+  </div>
+  <pre><code class="language-bash">java --enable-native-access=ALL-UNNAMED --class-path input4j-{{ site.input4j_version }}.jar QuickStart.java</code></pre>
+</div>

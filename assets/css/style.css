@@ -1080,6 +1080,45 @@ pre code {
   padding: var(--space-3xl) 0;
 }
 
+.guide-prose > :is(p, ul, ol, table, pre) {
+  margin-bottom: var(--space-lg);
+}
+
+.guide-prose > :is(h2, h3) {
+  margin-top: var(--space-xl);
+  margin-bottom: var(--space-md);
+}
+
+.guide-prose > ul, .guide-prose > ol {
+  padding-inline-start: var(--space-lg);
+}
+
+.guide-prose table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+.guide-prose :is(th, td) {
+  min-width: 7rem;
+  padding: var(--space-sm) var(--space-md);
+  border: 1px solid var(--border);
+  text-align: left;
+  vertical-align: top;
+}
+
+.guide-prose th {
+  background: var(--bg-secondary);
+}
+
+.guide-prose > .highlighter-rouge pre {
+  margin-bottom: var(--space-lg);
+  padding: var(--space-md);
+  overflow-x: auto;
+  background: var(--bg-secondary);
+  border-radius: var(--radius);
+}
+
 .guide-toc {
   background: var(--bg-secondary);
   border: 1px solid var(--border);
