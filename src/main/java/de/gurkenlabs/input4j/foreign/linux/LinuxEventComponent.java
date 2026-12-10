@@ -30,6 +30,9 @@ final class LinuxEventComponent {
   final int productId;
   final String deviceName;
 
+  // The public component and polling must use the same mapping for this connection.
+  private final InputComponent.ID identifier;
+
   InputComponent inputComponent;
 
   LinuxEventComponent(LinuxComponentType linuxComponentType, boolean axis, boolean relative, int nativeType, int nativeCode, int vendorId, int productId, String deviceName) {
@@ -60,6 +63,7 @@ final class LinuxEventComponent {
     this.vendorId = vendorId;
     this.productId = productId;
     this.deviceName = deviceName;
+    this.identifier = computeIdentifier();
   }
 
   LinuxEventComponent(int nativeType, int nativeCode, int vendorId, int productId, String deviceName) {
@@ -143,6 +147,10 @@ final class LinuxEventComponent {
   }
 
   public InputComponent.ID getIdentifier() {
+    return this.identifier;
+  }
+
+  private InputComponent.ID computeIdentifier() {
     if (deviceName != null) {
       if (componentType == ComponentType.BUTTON || componentType == ComponentType.AXIS) {
         Optional<InputComponent.ID> mappedId;

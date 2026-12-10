@@ -18,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.logging.Level;
@@ -362,27 +363,32 @@ public class LinuxEventDevicePlugin extends AbstractInputDevicePlugin {
     }
 
     var polledValues = linuxEventDevice.currentValues.clone();
-    applyCircularDeadzone(linuxEventDevice, polledValues, Axis.AXIS_X, Axis.AXIS_Y);
-    applyCircularDeadzone(linuxEventDevice, polledValues, Axis.AXIS_RX, Axis.AXIS_RY);
+    applyCircularDeadzones(linuxEventDevice.componentList, polledValues);
     return LinuxVirtualComponentHandler.handlePolledValues(inputDevice, polledValues);
   }
 
+  static void applyCircularDeadzones(List<LinuxEventComponent> components, float[] values) {
+    applyCircularDeadzone(components, values, Axis.AXIS_X, Axis.AXIS_Y);
+    applyCircularDeadzone(components, values, Axis.AXIS_RX, Axis.AXIS_RY);
+  }
+
   private static void applyCircularDeadzone(
-      LinuxEventDevice device, float[] values, InputComponent.ID xAxis, InputComponent.ID yAxis) {
-    var xIndex = findAxisIndex(device, xAxis);
-    var yIndex = findAxisIndex(device, yAxis);
+      List<LinuxEventComponent> components, float[] values, InputComponent.ID xAxis,
+      InputComponent.ID yAxis) {
+    var xIndex = findAxisIndex(components, xAxis);
+    var yIndex = findAxisIndex(components, yAxis);
     if (xIndex < 0 || yIndex < 0) {
       return;
     }
 
-    var deadzone = Math.max(device.componentList.get(xIndex).normalizedDeadzone(),
-        device.componentList.get(yIndex).normalizedDeadzone());
+    var deadzone = Math.max(components.get(xIndex).normalizedDeadzone(),
+        components.get(yIndex).normalizedDeadzone());
     AbstractInputDevicePlugin.applyCircularDeadzone(values, xIndex, yIndex, deadzone);
   }
 
-  private static int findAxisIndex(LinuxEventDevice device, InputComponent.ID axis) {
-    for (int i = 0; i < device.componentList.size(); i++) {
-      if (axis.equals(device.componentList.get(i).getIdentifier())) {
+  private static int findAxisIndex(List<LinuxEventComponent> components, InputComponent.ID axis) {
+    for (int i = 0; i < components.size(); i++) {
+      if (axis.equals(components.get(i).getIdentifier())) {
         return i;
       }
     }

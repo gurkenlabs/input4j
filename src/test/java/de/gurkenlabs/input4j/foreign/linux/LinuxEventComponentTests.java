@@ -1,5 +1,7 @@
 package de.gurkenlabs.input4j.foreign.linux;
 
+import java.util.List;
+
 import de.gurkenlabs.input4j.InputComponent;
 import de.gurkenlabs.input4j.components.Button;
 import org.junit.jupiter.api.Test;
@@ -62,6 +64,50 @@ public class LinuxEventComponentTests {
     InputComponent.ID id = component.getIdentifier();
     assertEquals(Button.BUTTON_0, id);
     assertEquals(2, id.nativeId);
+  }
+
+  @Test
+  void getIdentifier_staysStableDuringRepeatedInputProcessing() {
+    var button = new LinuxEventComponent(
+        LinuxEventDevice.EV_KEY, LinuxComponentType.BTN_TRIGGER.getCode());
+    var hat = new LinuxEventComponent(LinuxComponentType.ABS_HAT0X, true, false,
+        LinuxEventDevice.EV_ABS, LinuxInputDefinitions.ABS_HAT0X, -1, 1, 0, 0);
+    var event = new input_event();
+    event.value = 1;
+    var buttonId = button.getIdentifier();
+    var hatId = hat.getIdentifier();
+    LinuxEventDevicePlugin.normalizeInputValue(event, hat);
+    int registeredIds = InputComponent.ID.getAll().size();
+
+    for (int i = 0; i < 100; i++) {
+      assertSame(buttonId, button.getIdentifier());
+      assertSame(hatId, hat.getIdentifier());
+      assertEquals(1f, LinuxEventDevicePlugin.normalizeInputValue(event, hat));
+    }
+    assertEquals(registeredIds, InputComponent.ID.getAll().size());
+  }
+
+  @Test
+  void applyCircularDeadzones_keepsComponentRegistryStableAcrossFrames() {
+    var button = new LinuxEventComponent(
+        LinuxEventDevice.EV_KEY, LinuxComponentType.BTN_TRIGGER.getCode());
+    var hat = new LinuxEventComponent(LinuxEventDevice.EV_ABS, LinuxInputDefinitions.ABS_HAT0X);
+    var stickRange = new input_absinfo();
+    stickRange.minimum = -100;
+    stickRange.maximum = 100;
+    stickRange.flat = 10;
+    var components = List.of(button, hat,
+        new LinuxEventComponent(LinuxEventDevice.EV_ABS, LinuxInputDefinitions.ABS_X, stickRange),
+        new LinuxEventComponent(LinuxEventDevice.EV_ABS, LinuxInputDefinitions.ABS_Y, stickRange));
+    int registeredIds = InputComponent.ID.getAll().size();
+
+    for (int frame = 0; frame < 100; frame++) {
+      float[] values = {1f, 1f, 0.06f, 0.07f};
+      LinuxEventDevicePlugin.applyCircularDeadzones(components, values);
+      assertArrayEquals(new float[] {1f, 1f, 0f, 0f}, values);
+    }
+
+    assertEquals(registeredIds, InputComponent.ID.getAll().size());
   }
 
   @Test
