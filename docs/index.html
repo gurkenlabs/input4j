@@ -9,7 +9,8 @@ sitemap: true
   <header class="docs-intro">
     <div class="container">
       <h1>Documentation</h1>
-      <p>Add gamepad and joystick input to Java games on Windows, Linux, and macOS.</p>
+      <p>Gamepad and joystick input for Java 22+ on Windows, Linux, and macOS,
+        with no bundled native libraries.</p>
     </div>
   </header>
 
@@ -82,9 +83,10 @@ sitemap: true
 
         <details id="why-does-linux-report-permission-denied-for-devinputevent">
           <summary>Why does Linux report permission denied for <code>/dev/input/event*</code>?</summary>
-          <p>The process needs permission to read the controller’s event node. Check the device’s permissions and your
-            distribution’s device-access rules. If your system uses the <code>input</code> group, check what other
-            input devices the group can read before granting access.</p>
+          <p>The process needs permission to read the controller’s event node. Run <code>ls -l /dev/input/eventX</code>
+            using your controller’s event node to check its permissions and group. Compare the group with the output
+            of <code>id -nG</code>. If your distribution uses the <code>input</code> group, check what other input
+            devices that group can read before granting access.</p>
         </details>
 
         <details id="how-do-i-detect-when-a-controller-connects-or-disconnects">
@@ -93,6 +95,12 @@ sitemap: true
             <code>InputDevices.init()</code>. Callbacks are dispatched during polling. The
             <a href="{{ '/docs/controller-compatibility.html' | relative_url }}">backend compatibility table</a>
             lists where device refresh is available.</p>
+        </details>
+
+        <details id="can-i-use-input4j-for-keyboard-and-mouse-input">
+          <summary>Can I use input4j for keyboard and mouse input?</summary>
+          <p>input4j is designed for gamepads and joysticks. For general keyboard and mouse input, use your game
+            engine or desktop toolkit, such as JavaFX or AWT/Swing.</p>
         </details>
 
         <details id="can-i-use-input4j-with-my-game-engine">
