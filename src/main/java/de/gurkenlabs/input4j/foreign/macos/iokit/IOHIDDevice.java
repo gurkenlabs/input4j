@@ -92,7 +92,12 @@ class IOHIDDevice {
    * @return true if the device is supported, false otherwise.
    */
   boolean isSupportedHIDDevice() {
-    return IOHIDDeviceType.GAMEPAD.isType(this.usagePage, this.usage) || IOHIDDeviceType.JOYSTICK.isType(this.usagePage, this.usage);
+    for (var type : IOHIDDeviceType.values()) {
+      if (type.isType(this.usagePage, this.usage)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   @Override
@@ -109,9 +114,7 @@ class IOHIDDevice {
    * <p>This enum is limited to the types of devices that are supported by this library.
    * There are many other types of devices that can be represented by an IOHIDDevice.</p>
    */
-  private enum IOHIDDeviceType {
-    KEYBOARD(0x01, 0x06),
-    MOUSE(0x01, 0x02),
+  enum IOHIDDeviceType {
     GAMEPAD(0x01, 0x05),
     JOYSTICK(0x01, 0x04);
 

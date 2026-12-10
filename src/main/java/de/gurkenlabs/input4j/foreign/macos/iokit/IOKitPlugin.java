@@ -18,9 +18,11 @@ import java.lang.invoke.MethodHandles;
 import java.lang.invoke.MethodType;
 import java.util.Collection;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.logging.Level;
 
 
@@ -55,65 +57,77 @@ public class IOKitPlugin extends AbstractInputDevicePlugin {
    */
   private final Map<Long, Map<Integer, IOHIDElement>> elementsByDeviceAndCookie = new ConcurrentHashMap<>();
   private Thread eventLoopThread;
-  /**
-   * {@code CFRunLoopRef} of the event-loop thread, captured before
-   * {@link #internalInitDevices(Frame)} releases the calling thread via
-   * {@code initLatch.countDown()}. Used by {@link #close()} to wake the
-   * blocked {@code CFRunLoopRun} so the thread can exit cleanly.
-   * {@code volatile} because it is written by the event-loop thread and
-   * read by any thread that calls {@code close()}; the write happens
-   * before the latch count-down, which establishes happens-before with
-   * any thread that has already observed the latch release.
-   */
-  private volatile MemorySegment eventLoopRunLoop;
+  private volatile boolean stopRequested;
   private Arena batteryArena;
 
+  private static final long STARTUP_TIMEOUT_MS = 3_000;
   private static final long SHUTDOWN_TIMEOUT_MS = 3_000;
 
+  /** {@inheritDoc} */
   @Override
   public void internalInitDevices(Frame owner) {
     batteryArena = Arena.ofShared();
-    var initLatch = new CountDownLatch(1);
-    eventLoopThread = new Thread(() -> {
-      MemorySegment ioHIDManager = MemorySegment.NULL;
-      try (Arena memoryArena = Arena.ofConfined()) {
-        log.log(Level.FINE, "Initializing HID manager...");
-        ioHIDManager = MacOS.initHIDManager(hidInputValueCallbackPointer(memoryArena));
-        var ioHIDDevices = MacOS.getSupportedHIDDevices(memoryArena, ioHIDManager);
-
-        populateDevices(ioHIDDevices);
-        this.eventLoopRunLoop = MacOS.CFRunLoopGetCurrent();
-        initLatch.countDown();
-
-        if (!nativeDevices.isEmpty()) {
-          log.log(Level.FINE, "Starting event loop for HID manager");
-          MacOS.runEventLoop(memoryArena, ioHIDManager);
-        }
-      } catch (Throwable e) {
-        log.log(Level.SEVERE, "Failed to initialize IOKit devices", e);
-        initLatch.countDown();
-      } finally {
-        if (!ioHIDManager.equals(MemorySegment.NULL)) {
-          var closeReturn = MacOS.IOHIDManagerClose(ioHIDManager);
-          if (closeReturn != IOReturn.kIOReturnSuccess) {
-            log.log(Level.WARNING, "Failed to close IOHIDManager with error " + IOReturn.toString(closeReturn));
-          }
-        }
-      }
-    });
-
-    eventLoopThread.start();
+    var started = new CompletableFuture<Void>();
 
     try {
-      if (!initLatch.await(3, TimeUnit.SECONDS)) {
-        log.log(Level.WARNING, "Device initialization timed out");
-      } else {
-        log.log(Level.FINE, "Devices initialized successfully");
-      }
+      eventLoopThread = new Thread(() -> runHIDManager(started), "input4j-IOKit");
+      eventLoopThread.start();
+      started.get(STARTUP_TIMEOUT_MS, TimeUnit.MILLISECONDS);
     } catch (InterruptedException e) {
-      log.log(Level.SEVERE, "Initialization interrupted", e);
-      throw new RuntimeException(e);
+      Thread.currentThread().interrupt();
+      close();
+      throw new IllegalStateException("IOKit initialization interrupted", e);
+    } catch (TimeoutException e) {
+      close();
+      throw new IllegalStateException("IOKit initialization timed out", e);
+    } catch (ExecutionException e) {
+      close();
+      throw new IllegalStateException("IOKit initialization failed", e.getCause());
+    } catch (RuntimeException | Error e) {
+      close();
+      throw e;
     }
+  }
+
+  private void runHIDManager(CompletableFuture<Void> started) {
+    try (var memoryArena = Arena.ofConfined()) {
+      var manager = MacOS.initHIDManager(hidInputValueCallbackPointer(memoryArena));
+      try {
+        var discoveredDevices = MacOS.getSupportedHIDDevices(memoryArena, manager);
+        synchronized (this) {
+          if (stopRequested) {
+            throw new IllegalStateException("IOKit was closed during initialization");
+          }
+          populateDevices(discoveredDevices);
+        }
+
+        if (!discoveredDevices.isEmpty()) {
+          started.complete(null);
+          MacOS.runEventLoop(memoryArena, manager, () -> stopRequested);
+        }
+      } finally {
+        closeHIDManager(manager);
+      }
+      started.complete(null);
+    } catch (Throwable e) {
+      if (!started.completeExceptionally(e)) {
+        log.log(Level.SEVERE, "IOKit event loop failed", e);
+      }
+    }
+  }
+
+  private synchronized void closeHIDManager(MemorySegment manager) {
+    // Rumble and battery calls use the same lock while accessing native device references.
+    clearNativeDevices();
+    int result = MacOS.closeHIDManager(manager);
+    if (result != IOReturn.kIOReturnSuccess) {
+      log.log(Level.WARNING, "Failed to close IOHIDManager: " + IOReturn.toString(result));
+    }
+  }
+
+  private void clearNativeDevices() {
+    nativeDevices.clear();
+    elementsByDeviceAndCookie.clear();
   }
 
   /**
@@ -152,11 +166,7 @@ public class IOKitPlugin extends AbstractInputDevicePlugin {
       elementsByDeviceAndCookie.put(ioHIDDevice.address, cookieIndex);
     }
 
-    // Publish the input devices so callers of getAll() can observe them as
-    // soon as we are done discovering. Must be called from the event-loop
-    // thread (which is the only thread that runs populateDevices) so that
-    // the writes to AbstractInputDevicePlugin.devices / .lastDeviceUpdate
-    // happen-before the main thread wakes from initLatch.await().
+    // Publish the device list before the worker completes the startup future.
     this.setDevices(this.nativeDevices.values().stream().map(d -> d.inputDevice).toList());
   }
 
@@ -175,34 +185,34 @@ public class IOKitPlugin extends AbstractInputDevicePlugin {
     return deviceMap.get(cookie);
   }
 
+  /** {@inheritDoc} */
   @Override
   public void close() {
-    if (eventLoopRunLoop != null && !eventLoopRunLoop.equals(MemorySegment.NULL)) {
-      try {
-        MacOS.CFRunLoopStop(eventLoopRunLoop);
-      } catch (Throwable t) {
-        log.log(Level.WARNING, "Failed to stop HID event loop", t);
+    synchronized (this) {
+      if (!stopRequested) {
+        try {
+          super.close();
+        } finally {
+          stopRequested = true;
+          clearNativeDevices();
+          if (batteryArena != null) {
+            batteryArena.close();
+            batteryArena = null;
+          }
+        }
       }
     }
 
     if (eventLoopThread != null) {
       try {
         eventLoopThread.join(SHUTDOWN_TIMEOUT_MS);
+        if (eventLoopThread.isAlive()) {
+          log.log(Level.WARNING, "Timed out waiting for the IOKit event thread to stop");
+        }
       } catch (InterruptedException e) {
         Thread.currentThread().interrupt();
       }
     }
-
-    super.close();
-
-    if (this.batteryArena != null) {
-      this.batteryArena.close();
-      this.batteryArena = null;
-    }
-
-    this.nativeDevices.clear();
-    this.elementsByDeviceAndCookie.clear();
-    this.eventLoopRunLoop = null;
   }
 
   @Override
@@ -300,28 +310,36 @@ public class IOKitPlugin extends AbstractInputDevicePlugin {
   /**
    * This is called out of native code when an IOHIDElement  provides a value.
    */
-  private void hidInputValueCallback(MemorySegment context, int result, MemorySegment sender, MemorySegment ioHIDValueRef) {
-    // The sender parameter is the IOHIDDeviceRef that produced the value.
-    // Together with the element's cookie (a 32-bit identifier unique within
-    // a device) we can resolve the value back to the exact IOHIDElement
-    // without relying on raw IOHIDElementRef pointer comparison, which can
-    // be unreliable when the FFM downcall layer hands us a carrier
-    // MemorySegment.
-    var deviceAddress = sender.address();
-    var element = MacOS.IOHIDValueGetElement(ioHIDValueRef);
-    int cookie = MacOS.IOHIDElementGetCookie(element);
-    int value = MacOS.IOHIDValueGetIntegerValue(ioHIDValueRef);
-
-    var ioHIDElement = findElement(deviceAddress, cookie);
-    if (ioHIDElement == null) {
-      log.log(Level.FINE, "IOHIDElement not found for device " + deviceAddress + " cookie " + cookie);
+  private void hidInputValueCallback(
+      MemorySegment context, int result, MemorySegment sender, MemorySegment ioHIDValueRef) {
+    if (result != IOReturn.kIOReturnSuccess || sender.equals(MemorySegment.NULL)
+        || ioHIDValueRef.equals(MemorySegment.NULL)) {
       return;
     }
 
-    ioHIDElement.currentValue = value;
+    try {
+      var element = MacOS.IOHIDValueGetElement(ioHIDValueRef);
+      if (element.equals(MemorySegment.NULL)) {
+        return;
+      }
+
+      // The sender is the device reference, and its cookie identifies the element.
+      var deviceAddress = sender.address();
+      int cookie = MacOS.IOHIDElementGetCookie(element);
+      var ioHIDElement = findElement(deviceAddress, cookie);
+      if (ioHIDElement == null) {
+        log.log(Level.FINE, "IOHIDElement not found for device " + deviceAddress + " cookie " + cookie);
+        return;
+      }
+
+      ioHIDElement.currentValue = MacOS.IOHIDValueGetIntegerValue(ioHIDValueRef);
+    } catch (Throwable t) {
+      // An exception escaping this FFM upcall would terminate the JVM.
+      log.log(Level.WARNING, "Could not read the IOKit input value", t);
+    }
   }
 
-  private MemorySegment hidInputValueCallbackPointer(Arena memoryArena) throws Throwable {
+  MemorySegment hidInputValueCallbackPointer(Arena memoryArena) throws Throwable {
     // Create a method handle to the Java function as a callback
     MethodHandle enumDeviceMethodHandle = MethodHandles.lookup()
       .bind(this, "hidInputValueCallback", MethodType.methodType(void.class, MemorySegment.class, int.class, MemorySegment.class, MemorySegment.class));
@@ -368,7 +386,10 @@ public class IOKitPlugin extends AbstractInputDevicePlugin {
    *               intensity[1] (optional) is the right/weak motor.
    *               Values should be in range 0.0 to 1.0.
    */
-  private void rumbleIOHIDDevice(InputDevice inputDevice, float[] intensity) {
+  private synchronized void rumbleIOHIDDevice(InputDevice inputDevice, float[] intensity) {
+    if (stopRequested) {
+      return;
+    }
     var ioHIDDevice = this.nativeDevices.getOrDefault(inputDevice.getID(), null);
     if (ioHIDDevice == null) {
       log.log(Level.WARNING, "IOHIDDevice not found for input device " + inputDevice.getName());
@@ -394,7 +415,9 @@ public class IOKitPlugin extends AbstractInputDevicePlugin {
     sendRumbleReport(ioHIDDevice.address, profile, motorValues[0], motorValues[1]);
   }
 
-  private void sendRumbleReport(long deviceAddress, ControllerRumbleProfile profile, int leftMotor, int rightMotor) {
+  // Synthetic devices can override the native write while exercising the normal close path.
+  void sendRumbleReport(
+      long deviceAddress, ControllerRumbleProfile profile, int leftMotor, int rightMotor) {
     try (Arena arena = Arena.ofConfined()) {
       var report = arena.allocate(JAVA_BYTE, profile.getReportSize());
 
@@ -406,7 +429,8 @@ public class IOKitPlugin extends AbstractInputDevicePlugin {
       report.set(JAVA_BYTE, profile.getLeftMotorOffset(), (byte) (leftMotor & 0xFF));
       report.set(JAVA_BYTE, profile.getRightMotorOffset(), (byte) (rightMotor & 0xFF));
 
-      int result = MacOS.IOHIDDeviceSetReport(deviceAddress, MacOS.kIOHIDReportTypeOutput, report, profile.getReportSize());
+      int result = MacOS.IOHIDDeviceSetReport(deviceAddress, MacOS.kIOHIDReportTypeOutput,
+          Byte.toUnsignedInt(profile.getReportId()), report, profile.getReportSize());
       if (result != IOReturn.kIOReturnSuccess) {
         log.log(Level.FINE, "Failed to send rumble report with error: " + IOReturn.toString(result));
       }
@@ -417,7 +441,7 @@ public class IOKitPlugin extends AbstractInputDevicePlugin {
     }
   }
 
-  private BatteryInfo getBatteryInfo(InputDevice inputDevice) {
+  private synchronized BatteryInfo getBatteryInfo(InputDevice inputDevice) {
     var ioHIDDevice = nativeDevices.get(inputDevice.getID());
     if (ioHIDDevice == null || batteryArena == null) {
       return null;
